@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Perfect Circle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #0a0a0a;
+    overflow: hidden;
+    touch-action: none;
+    font-family: 'Press Start 2P', monospace;
+  }
+  #wrap {
+    position: fixed;
+    inset: 0;
+  }
+  canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+  }
+  #hint {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #444;
+    font-size: 13px;
+    letter-spacing: 1px;
+    text-align: center;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+  #hint .sub {
+    display: block;
+    margin-top: 14px;
+    font-size: 9px;
+    color: #2a2a2a;
+  }
+  #resultLayer {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  #resultLayer.show { opacity: 1; }
+  #dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #f2f2f2;
+    margin-bottom: 14px;
+  }
+  #score {
+    font-size: 42px;
+    color: #d4ff3f;
+    text-shadow: 0 0 14px rgba(212,255,63,0.35);
+  }
+  #best {
+    margin-top: 16px;
+    font-size: 15px;
+    color: #f2f2f2;
+  }
+  #best span {
+    color: #7dff5c;
+  }
+  #tapReset {
+    position: absolute;
+    bottom: 6%;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 9px;
+    color: #333;
+    letter-spacing: 1px;
+    opacity: 0;
+    transition: opacity 0.4s ease 0.3s;
+  }
+  #tapReset.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div id="hint">DRAW A CIRCLE<span class="sub">FINGER ON • FINGER OFF</span></div>
+  <div id="resultLayer">
+    <div id="dot"></div>
+    <div id="score">0.0%</div>
+    <div id="best">BEST: <span>--</span></div>
+  </div>
+  <div id="tapReset">TAP TO TRY AGAIN</div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const hint = document.getElementById('hint');
+const resultLayer = document.getElementById('resultLayer');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best').querySelector('span');
+const tapReset = document.getElementById('tapReset');
+
+let dpr = Math.max(window.devicePixelRatio || 1, 1);
+
+function resize() {
+  dpr = Math.max(window.devicePixelRatio || 1, 1);
+  canvas.width = window.innerWidth * dpr;
+  canvas.height = window.innerHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+resize();
+window.addEventListener('resize', resize);
+
+let points = [];
+let drawing = false;
+let finished = false;
+let bestScore = null;
+
+// --- audio ---
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playFailSound() {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime;
+
+  // descending "wah-wah" buzzer using two detuned saw oscillators
+  const notes = [220, 196]; // descending
+  notes.forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    const start = t0 + i * 0.16;
+    const dur = 0.22;
+    osc.frequency.setValueAtTime(freq, start);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.6, start + dur);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
+  });
+}
+
+function playSuccessSound() {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime;
+  const notes = [523.25, 659.25, 783.99]; // C5 E5 G5
+  notes.forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    const start = t0 + i * 0.07;
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.16, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.35);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + 0.4);
+  });
+}
+
+// load best score from persistent storage
+(async () => {
+  try {
+    const res = await window.storage.get('best_score', false);
+    if (res && res.value != null) {
+      bestScore = parseFloat(res.value);
+      bestEl.textContent = bestScore.toFixed(1) + '%';
+    }
+  } catch (e) {
+    // no stored value yet
+  }
+})();
+
+function clearCanvas() {
+  ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+}
+
+function getPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  if (e.touches && e.touches.length) {
+    return { x: e.touches[0].clientX - rect.left, y: e.touches[0].clientY - rect.top };
+  }
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+}
+
+function startDraw(e) {
+  if (finished) {
+    resetGame();
+    return;
+  }
+  e.preventDefault();
+  ensureAudio();
+  drawing = true;
+  points = [getPos(e)];
+  hint.style.opacity = '0';
+  clearCanvas();
+}
+
+function moveDraw(e) {
+  if (!drawing) return;
+  e.preventDefault();
+  const p = getPos(e);
+  points.push(p);
+  drawRawPath();
+}
+
+function drawRawPath() {
+  clearCanvas();
+  ctx.strokeStyle = '#f2f2f2';
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  });
+  ctx.stroke();
+}
+
+function endDraw(e) {
+  if (!drawing) return;
+  e.preventDefault();
+  drawing = false;
+  if (points.length < 12) {
+    // too short, reset
+    clearCanvas();
+    hint.style.opacity = '1';
+    points = [];
+    return;
+  }
+  evaluateCircle();
+}
+
+// Kasa least-squares circle fit
+function fitCircle(pts) {
+  const n = pts.length;
+  let Sx = 0, Sy = 0, Sxx = 0, Syy = 0, Sxy = 0, Sxxx = 0, Syyy = 0, Sxyy = 0, Sxxy = 0;
+  for (const p of pts) {
+    const x = p.x, y = p.y;
+    Sx += x; Sy += y;
+    Sxx += x * x; Syy += y * y; Sxy += x * y;
+    Sxxx += x * x * x; Syyy += y * y * y;
+    Sxyy += x * y * y; Sxxy += x * x * y;
+  }
+  const A = n * Sxx - Sx * Sx;
+  const B = n * Sxy - Sx * Sy;
+  const C = n * Syy - Sy * Sy;
+  const D = 0.5 * (n * Sxyy - Sx * Syy + n * Sxxx - Sx * Sxx);
+  const E = 0.5 * (n * Sxxy - Sy * Sxx + n * Syyy - Sy * Syy);
+  const denom = (A * C - B * B);
+  if (Math.abs(denom) < 1e-9) return null;
+  const cx = (D * C - B * E) / denom;
+  const cy = (A * E - B * D) / denom;
+  let r = 0;
+  for (const p of pts) r += Math.hypot(p.x - cx, p.y - cy);
+  r /= n;
+  return { cx, cy, r };
+}
+
+function colorForError(relErr) {
+  // 0 -> green, ~0.15+ -> red
+  const t = Math.min(Math.max(relErr / 0.15, 0), 1);
+  const hue = 120 * (1 - t); // 120 green -> 0 red
+  return `hsl(${hue}, 100%, 52%)`;
+}
+
+function evaluateCircle() {
+  const fit = fitCircle(points);
+  if (!fit || fit.r < 15) {
+    clearCanvas();
+    hint.style.opacity = '1';
+    points = [];
+    return;
+  }
+  const { cx, cy, r } = fit;
+
+  // per-point relative error
+  let totalErr = 0;
+  const errs = points.map(p => {
+    const d = Math.hypot(p.x - cx, p.y - cy);
+    const e = Math.abs(d - r) / r;
+    totalErr += e;
+    return e;
+  });
+  const avgErr = totalErr / points.length;
+
+  // angular coverage
+  let angles = points.map(p => Math.atan2(p.y - cy, p.x - cx));
+  let totalAngle = 0;
+  for (let i = 1; i < angles.length; i++) {
+    let diff = angles[i] - angles[i - 1];
+    while (diff > Math.PI) diff -= 2 * Math.PI;
+    while (diff < -Math.PI) diff += 2 * Math.PI;
+    totalAngle += diff;
+  }
+  const coverageRatio = Math.min(Math.abs(totalAngle) / (2 * Math.PI), 1);
+
+  // closure
+  const gap = Math.hypot(points[0].x - points[points.length - 1].x, points[0].y - points[points.length - 1].y);
+  const closureRatio = gap / r;
+
+  let score = 100 * Math.exp(-avgErr * 6.5);
+  if (coverageRatio < 0.92) score *= Math.max(coverageRatio, 0.05);
+  if (closureRatio > 0.25) score *= Math.max(0, 1 - (closureRatio - 0.25) * 0.6);
+  score = Math.max(0, Math.min(100, score));
+
+  // draw gradient-colored path
+  clearCanvas();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 8;
+  for (let i = 1; i < points.length; i++) {
+    ctx.strokeStyle = colorForError(errs[i]);
+    ctx.beginPath();
+    ctx.moveTo(points[i - 1].x, points[i - 1].y);
+    ctx.lineTo(points[i].x, points[i].y);
+    ctx.stroke();
+  }
+
+  // position result layer at centroid
+  resultLayer.style.left = '0';
+  const dotEl = document.getElementById('dot');
+  const scoreBlock = resultLayer;
+  scoreBlock.style.transform = '';
+  // reposition via absolute centering on centroid
+  scoreBlock.style.position = 'absolute';
+  scoreBlock.style.top = '0';
+  scoreBlock.style.width = '100%';
+  scoreBlock.style.height = '100%';
+  scoreBlock.style.display = 'flex';
+  scoreBlock.style.alignItems = 'center';
+  scoreBlock.style.justifyContent = 'center';
+
+  const inner = document.createElement('div');
+  // Instead of recreating, just move the flex content offset using padding trick:
+  resultLayer.style.paddingLeft = '0px';
+
+  // Use a wrapper positioned exactly at centroid
+  positionResultAt(cx, cy);
+
+  scoreEl.textContent = score.toFixed(1) + '%';
+
+  if (bestScore === null || score > bestScore) {
+    bestScore = score;
+    bestEl.textContent = bestScore.toFixed(1) + '%';
+    window.storage.set('best_score', bestScore.toFixed(2), false).catch(() => {});
+  } else {
+    bestEl.textContent = bestScore.toFixed(1) + '%';
+  }
+
+  finished = true;
+  resultLayer.classList.add('show');
+  tapReset.classList.add('show');
+
+  if (score < 90) {
+    playFailSound();
+  } else {
+    playSuccessSound();
+  }
+}
+
+function positionResultAt(cx, cy) {
+  // Convert centroid canvas coords (CSS px) into a centered block via transform
+  const contentBox = resultLayer.querySelector('#dot').parentElement === resultLayer ? resultLayer : resultLayer;
+  const group = document.createElement('div');
+  // Simplify: wrap dot/score/best in a positioned div
+  let groupWrap = document.getElementById('groupWrap');
+  if (!groupWrap) {
+    groupWrap = document.createElement('div');
+    groupWrap.id = 'groupWrap';
+    groupWrap.style.position = 'absolute';
+    groupWrap.style.display = 'flex';
+    groupWrap.style.flexDirection = 'column';
+    groupWrap.style.alignItems = 'center';
+    groupWrap.appendChild(document.getElementById('dot'));
+    groupWrap.appendChild(scoreEl);
+    groupWrap.appendChild(document.getElementById('best'));
+    resultLayer.appendChild(groupWrap);
+    resultLayer.style.display = 'block';
+  }
+  groupWrap.style.left = cx + 'px';
+  groupWrap.style.top = cy + 'px';
+  groupWrap.style.transform = 'translate(-50%, -50%)';
+}
+
+function resetGame() {
+  finished = false;
+  points = [];
+  clearCanvas();
+  resultLayer.classList.remove('show');
+  tapReset.classList.remove('show');
+  hint.style.opacity = '1';
+}
+
+canvas.addEventListener('touchstart', startDraw, { passive: false });
+canvas.addEventListener('touchmove', moveDraw, { passive: false });
+canvas.addEventListener('touchend', endDraw, { passive: false });
+canvas.addEventListener('mousedown', startDraw);
+canvas.addEventListener('mousemove', (e) => { if (drawing) moveDraw(e); });
+window.addEventListener('mouseup', endDraw);
+</script>
+</body>
+</html>
