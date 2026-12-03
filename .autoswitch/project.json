@@ -9,7 +9,14 @@
     {
       "id": "w5dsx8c53saq",
       "agentId": "chatgpt",
-      "startedAt": 1796289022466
+      "startedAt": 1796289022466,
+      "endedAt": 1796289186104,
+      "endReason": "Limit reached"
+    },
+    {
+      "id": "vfz9gh8f7ak9",
+      "agentId": "grok",
+      "startedAt": 1796289186104
     }
   ],
   "log": [
@@ -18,6 +25,18 @@
       "at": 1796289022466,
       "text": "Started with ChatGPT",
       "kind": "start"
+    },
+    {
+      "id": "9wmtv1ip7ak9",
+      "at": 1796289186105,
+      "text": "Switched ChatGPT → Grok",
+      "kind": "switch"
+    },
+    {
+      "id": "wtv2glrr7ak9",
+      "at": 1796289186105,
+      "text": "ChatGPT made no commits",
+      "kind": "note"
     }
   ]
 }
