@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "22ge3oby3saq",
+  "name": "fixing game",
+  "goal": "the game is already built, but i have to make some fixes, like above the 80 percent score, the score doesnt show, and also the first two draws doesnt show scores, other thing is that its a hard game",
+  "stack": "",
+  "createdAt": 1796289022466,
+  "sessions": [
+    {
+      "id": "w5dsx8c53saq",
+      "agentId": "chatgpt",
+      "startedAt": 1796289022466
+    }
+  ],
+  "log": [
+    {
+      "id": "6ftqkc4m3saq",
+      "at": 1796289022466,
+      "text": "Started with ChatGPT",
+      "kind": "start"
+    }
+  ]
+}
