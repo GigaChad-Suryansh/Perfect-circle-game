@@ -49,15 +49,18 @@
   #resultLayer {
     position: absolute;
     top: 0; left: 0; right: 0; bottom: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
     pointer-events: none;
     opacity: 0;
     transition: opacity 0.35s ease;
   }
   #resultLayer.show { opacity: 1; }
+  #groupWrap {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transform: translate(-50%, -50%);
+  }
   #dot {
     width: 14px;
     height: 14px;
@@ -97,9 +100,11 @@
   <canvas id="c"></canvas>
   <div id="hint">DRAW A CIRCLE<span class="sub">FINGER ON • FINGER OFF</span></div>
   <div id="resultLayer">
-    <div id="dot"></div>
-    <div id="score">0.0%</div>
-    <div id="best">BEST: <span>--</span></div>
+    <div id="groupWrap">
+      <div id="dot"></div>
+      <div id="score">0.0%</div>
+      <div id="best">BEST: <span>--</span></div>
+    </div>
   </div>
   <div id="tapReset">TAP TO TRY AGAIN</div>
 </div>
@@ -109,6 +114,7 @@ const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const hint = document.getElementById('hint');
 const resultLayer = document.getElementById('resultLayer');
+const groupWrap = document.getElementById('groupWrap');
 const scoreEl = document.getElementById('score');
 const bestEl = document.getElementById('best').querySelector('span');
 const tapReset = document.getElementById('tapReset');
@@ -324,9 +330,10 @@ function evaluateCircle() {
   const gap = Math.hypot(points[0].x - points[points.length - 1].x, points[0].y - points[points.length - 1].y);
   const closureRatio = gap / r;
 
-  let score = 100 * Math.exp(-avgErr * 6.5);
-  if (coverageRatio < 0.92) score *= Math.max(coverageRatio, 0.05);
-  if (closureRatio > 0.25) score *= Math.max(0, 1 - (closureRatio - 0.25) * 0.6);
+  // Slightly softer scoring curve (was *6.5, now *5.0) so good circles score higher
+  let score = 100 * Math.exp(-avgErr * 5.0);
+  if (coverageRatio < 0.90) score *= Math.max(coverageRatio, 0.05);
+  if (closureRatio > 0.30) score *= Math.max(0, 1 - (closureRatio - 0.30) * 0.5);
   score = Math.max(0, Math.min(100, score));
 
   // draw gradient-colored path
@@ -342,33 +349,18 @@ function evaluateCircle() {
     ctx.stroke();
   }
 
-  // position result layer at centroid
-  resultLayer.style.left = '0';
-  const dotEl = document.getElementById('dot');
-  const scoreBlock = resultLayer;
-  scoreBlock.style.transform = '';
-  // reposition via absolute centering on centroid
-  scoreBlock.style.position = 'absolute';
-  scoreBlock.style.top = '0';
-  scoreBlock.style.width = '100%';
-  scoreBlock.style.height = '100%';
-  scoreBlock.style.display = 'flex';
-  scoreBlock.style.alignItems = 'center';
-  scoreBlock.style.justifyContent = 'center';
-
-  const inner = document.createElement('div');
-  // Instead of recreating, just move the flex content offset using padding trick:
-  resultLayer.style.paddingLeft = '0px';
-
-  // Use a wrapper positioned exactly at centroid
-  positionResultAt(cx, cy);
+  // Position score UI at the fitted circle's centroid (reliable, no DOM moves)
+  groupWrap.style.left = cx + 'px';
+  groupWrap.style.top = cy + 'px';
 
   scoreEl.textContent = score.toFixed(1) + '%';
 
   if (bestScore === null || score > bestScore) {
     bestScore = score;
     bestEl.textContent = bestScore.toFixed(1) + '%';
-    window.storage.set('best_score', bestScore.toFixed(2), false).catch(() => {});
+    try {
+      window.storage.set('best_score', bestScore.toFixed(2), false).catch(() => {});
+    } catch (e) {}
   } else {
     bestEl.textContent = bestScore.toFixed(1) + '%';
   }
@@ -382,30 +374,6 @@ function evaluateCircle() {
   } else {
     playSuccessSound();
   }
-}
-
-function positionResultAt(cx, cy) {
-  // Convert centroid canvas coords (CSS px) into a centered block via transform
-  const contentBox = resultLayer.querySelector('#dot').parentElement === resultLayer ? resultLayer : resultLayer;
-  const group = document.createElement('div');
-  // Simplify: wrap dot/score/best in a positioned div
-  let groupWrap = document.getElementById('groupWrap');
-  if (!groupWrap) {
-    groupWrap = document.createElement('div');
-    groupWrap.id = 'groupWrap';
-    groupWrap.style.position = 'absolute';
-    groupWrap.style.display = 'flex';
-    groupWrap.style.flexDirection = 'column';
-    groupWrap.style.alignItems = 'center';
-    groupWrap.appendChild(document.getElementById('dot'));
-    groupWrap.appendChild(scoreEl);
-    groupWrap.appendChild(document.getElementById('best'));
-    resultLayer.appendChild(groupWrap);
-    resultLayer.style.display = 'block';
-  }
-  groupWrap.style.left = cx + 'px';
-  groupWrap.style.top = cy + 'px';
-  groupWrap.style.transform = 'translate(-50%, -50%)';
 }
 
 function resetGame() {
