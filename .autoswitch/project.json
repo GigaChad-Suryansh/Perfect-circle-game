@@ -20,6 +20,11 @@
       "endedAt": 1796385228821,
       "endReason": "Paused",
       "editedAt": 1796385228822
+    },
+    {
+      "id": "l4yoc7udebgw",
+      "agentId": "grok",
+      "startedAt": 1796385251984
     }
   ],
   "log": [
@@ -58,6 +63,12 @@
       "at": 1796385228822,
       "text": "Paused Grok",
       "kind": "note"
+    },
+    {
+      "id": "wxhhxs16ebgw",
+      "at": 1796385251984,
+      "text": "Resumed with Grok",
+      "kind": "switch"
     }
   ]
 }
