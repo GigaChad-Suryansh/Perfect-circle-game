@@ -24,7 +24,15 @@
     {
       "id": "l4yoc7udebgw",
       "agentId": "grok",
-      "startedAt": 1796385251984
+      "startedAt": 1796385251984,
+      "endedAt": 1796385277389,
+      "removed": true,
+      "editedAt": 1796385277389
+    },
+    {
+      "id": "5u3rfrtdewdt",
+      "agentId": "chatgpt",
+      "startedAt": 1796385279088
     }
   ],
   "log": [
@@ -68,6 +76,18 @@
       "id": "wxhhxs16ebgw",
       "at": 1796385251984,
       "text": "Resumed with Grok",
+      "kind": "switch"
+    },
+    {
+      "id": "ti4ikp92ev2l",
+      "at": 1796385277389,
+      "text": "Undid the switch to Grok",
+      "kind": "note"
+    },
+    {
+      "id": "3z1yyo5vewds",
+      "at": 1796385279088,
+      "text": "Resumed with ChatGPT",
       "kind": "switch"
     }
   ]
