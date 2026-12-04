@@ -16,7 +16,10 @@
     {
       "id": "vfz9gh8f7ak9",
       "agentId": "grok",
-      "startedAt": 1796289186104
+      "startedAt": 1796289186104,
+      "endedAt": 1796385228821,
+      "endReason": "Paused",
+      "editedAt": 1796385228822
     }
   ],
   "log": [
@@ -48,6 +51,12 @@
       "id": "1sgnjwsmekg4",
       "at": 1796289525508,
       "text": "Pulled HANDOFF.md and ROADMAP.md from GitHub",
+      "kind": "note"
+    },
+    {
+      "id": "qqwqi0pmdtli",
+      "at": 1796385228822,
+      "text": "Paused Grok",
       "kind": "note"
     }
   ]
