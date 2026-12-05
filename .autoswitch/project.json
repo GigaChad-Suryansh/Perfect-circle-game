@@ -36,6 +36,11 @@
       "endedAt": 1796385361052,
       "endReason": "Paused",
       "editedAt": 1796385361052
+    },
+    {
+      "id": "eq1zzo0um29b",
+      "agentId": "chatgpt",
+      "startedAt": 1796493108718
     }
   ],
   "log": [
@@ -98,6 +103,12 @@
       "at": 1796385361052,
       "text": "Paused ChatGPT",
       "kind": "note"
+    },
+    {
+      "id": "a8b253tmm29a",
+      "at": 1796493108718,
+      "text": "Resumed with ChatGPT",
+      "kind": "switch"
     }
   ]
 }
